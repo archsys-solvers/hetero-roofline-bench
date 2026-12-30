@@ -11,7 +11,7 @@ src/
   cpu/      # OpenMP NUMA STREAM Triad & FP64 AVX-512 Roofline sweep
   mpi/      # Multi-node RDMA Ping-Pong & 96-core Allreduce scaling
   gpu/      # CUDA FP64 HBM2 bandwidth (ready for P100/V100S)
-  io/       # Storage tier throughput (WIP)
+  io/       # Storage tier O_DIRECT bandwidth & metadata ops/s (/local, /scratch, /data)
 slurm/      # Slurm batch scripts
 scripts/    # Plotting scripts (Matplotlib)
 results/    # Benchmark CSVs and generated figures
@@ -63,6 +63,17 @@ Key observations across 2 to 96 physical cores (FP64 `MPI_SUM`, Open MPI 5.0.7):
 
 Raw data: [results/mpi_allreduce.csv](results/mpi_allreduce.csv) and [results/mpi_allreduce_hyperfine.md](results/mpi_allreduce_hyperfine.md).
 
+### 5. Storage Tier I/O Profile (/local XFS vs. /scratch BeeGFS vs. /data NFS)
+
+![Storage Tier I/O Profile](results/figures/io_storage_bw.png)
+
+Key observations on a compute node (`O_DIRECT`, median of 3 runs, 2 GiB per test):
+- **Large sequential I/O:** Parallel `/scratch` (BeeGFS) leads with **3.18 GB/s** write and **2.57 GB/s** read at 16 MiB blocks, while `/local` XFS caps at **0.54 GB/s** write and scales to **2.59 GB/s** read with 8 streams.
+- **Small-file metadata:** Node-local `/local` XFS delivers **1.30M stat/s** and **131k create/s** vs. **3.7k create/s** on BeeGFS and **124 create/s** on shared `/data` NFS (a **1,050x** gap).
+- **Shared NFS bottleneck:** `/data` NFS averages **3-17 MB/s** single-stream write (`64-82 MB/s` at 8 streams), confirming it is best suited for persistent archiving rather than active job checkpoints.
+
+Raw data: [results/io_storage_bw.csv](results/io_storage_bw.csv).
+
 ## Build
 
 Requires a C++17 compiler, OpenMP, and CMake 3.16+.
@@ -88,6 +99,7 @@ sbatch slurm/01_cpu_stream_numa.sl
 sbatch slurm/02_mpi_pingpong_opa.sl
 sbatch slurm/05_cpu_fp64_roofline.sl
 sbatch slurm/06_mpi_allreduce_scale.sl
+sbatch slurm/07_io_storage_bw.sl
 ```
 
 Regenerate figures from CSV:
@@ -98,6 +110,7 @@ python scripts/plot_cpu_numa.py
 python scripts/plot_mpi_pingpong.py
 python scripts/plot_cpu_roofline.py
 python scripts/plot_mpi_allreduce.py
+python scripts/plot_io_storage.py
 ```
 
 ## Target Hardware

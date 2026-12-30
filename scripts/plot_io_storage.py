@@ -244,7 +244,7 @@ def main():
                      fontsize=8.1, fontweight="semibold", color=S.INK)
 
     ax3.set_xscale("log")
-    ax3.set_xlim(100, max(ymax_ops * 5.0, 5e6))
+    ax3.set_xlim(40, max(ymax_ops * 5.0, 5e6))
     ax3.xaxis.set_major_locator(ticker.LogLocator(base=10, numticks=6))
     ax3.xaxis.set_major_formatter(ticker.FuncFormatter(
         lambda v, _: f"{v / 1e6:g}M" if v >= 1e6 else f"{v / 1e3:g}k" if v >= 1e3 else f"{v:g}"
