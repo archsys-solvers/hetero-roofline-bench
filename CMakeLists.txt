@@ -19,6 +19,10 @@ add_executable(stream_triad src/cpu/stream_triad.cpp)
 target_compile_options(stream_triad PRIVATE -O3 -march=native -Wall -Wextra)
 target_link_libraries(stream_triad PRIVATE OpenMP::OpenMP_CXX)
 
+add_executable(fp64_roofline src/cpu/fp64_roofline.cpp)
+target_compile_options(fp64_roofline PRIVATE -O3 -march=native -mprefer-vector-width=512 -Wall -Wextra)
+target_link_libraries(fp64_roofline PRIVATE OpenMP::OpenMP_CXX)
+
 option(HRB_BUILD_MPI "Build MPI interconnect benchmarks if MPI is available" ON)
 if(HRB_BUILD_MPI)
   find_package(MPI QUIET)

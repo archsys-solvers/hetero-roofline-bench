@@ -8,9 +8,9 @@ Built to establish clean Roofline baselines before tuning actual solvers, with C
 
 ```text
 src/
-  cpu/      # OpenMP NUMA-aware memory bandwidth (STREAM Triad)
+  cpu/      # OpenMP NUMA STREAM Triad & FP64 AVX-512 Roofline sweep
   mpi/      # Multi-node RDMA latency & bandwidth (Ping-Pong)
-  gpu/      # CUDA FP64 HBM2 bandwidth & peak throughput (WIP)
+  gpu/      # CUDA FP64 HBM2 bandwidth (ready for P100/V100S)
   io/       # Storage tier throughput (WIP)
 slurm/      # Slurm batch scripts
 scripts/    # Plotting scripts (Matplotlib)
@@ -41,6 +41,17 @@ Key observations across 2 ranks (8 B to 32 MiB, Open MPI 5.0.7):
 
 Raw data: [results/mpi_pingpong.csv](results/mpi_pingpong.csv).
 
+### 3. Empirical FP64 CPU Roofline (48-Core AVX-512)
+
+![Empirical FP64 CPU Roofline](results/figures/cpu_fp64_roofline.png)
+
+Key observations on 2x Intel Xeon Gold 6240R (48 cores, GCC 14.2 with `-mprefer-vector-width=512`):
+- Sustained FP64 AVX-512 FMA compute ceiling reaches **3,640 GFLOP/s (3.64 TFLOP/s)**.
+- With a 2-array DRAM bandwidth roof of **133.2 GB/s** (and STREAM Triad peak of **159.6 GB/s**), the hardware ridge point sits at **I* = 27.3 FLOP/Byte** (22.8 FLOP/Byte vs. STREAM).
+- Any scientific kernel with operational intensity below ~23-27 FLOP/Byte (stencils, SpMV, iterative solvers) is strictly DRAM bandwidth bound on this node.
+
+Raw data: [results/cpu_fp64_roofline.csv](results/cpu_fp64_roofline.csv).
+
 ## Build
 
 Requires a C++17 compiler, OpenMP, and CMake 3.16+.
@@ -64,6 +75,7 @@ Run Slurm sweeps:
 ```bash
 sbatch slurm/01_cpu_stream_numa.sl
 sbatch slurm/02_mpi_pingpong_opa.sl
+sbatch slurm/05_cpu_fp64_roofline.sl
 ```
 
 Regenerate figures from CSV:
@@ -72,6 +84,7 @@ Regenerate figures from CSV:
 module load Anaconda3/2024.02-1
 python scripts/plot_cpu_numa.py
 python scripts/plot_mpi_pingpong.py
+python scripts/plot_cpu_roofline.py
 ```
 
 ## Target Hardware
