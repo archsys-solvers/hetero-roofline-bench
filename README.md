@@ -9,7 +9,7 @@ Built to establish clean Roofline baselines before tuning actual solvers, with C
 ```text
 src/
   cpu/      # OpenMP NUMA STREAM Triad & FP64 AVX-512 Roofline sweep
-  mpi/      # Multi-node RDMA latency & bandwidth (Ping-Pong)
+  mpi/      # Multi-node RDMA Ping-Pong & 96-core Allreduce scaling
   gpu/      # CUDA FP64 HBM2 bandwidth (ready for P100/V100S)
   io/       # Storage tier throughput (WIP)
 slurm/      # Slurm batch scripts
@@ -52,6 +52,17 @@ Key observations on 2x Intel Xeon Gold 6240R (48 cores, GCC 14.2 with `-mprefer-
 
 Raw data: [results/cpu_fp64_roofline.csv](results/cpu_fp64_roofline.csv).
 
+### 4. 96-Core MPI Allreduce Collective Scaling (1 Node vs. 2 Nodes)
+
+![MPI Allreduce Scaling Across 96 Cores](results/figures/mpi_allreduce.png)
+
+Key observations across 2 to 96 physical cores (FP64 `MPI_SUM`, Open MPI 5.0.7):
+- Small-message 8 B scalar reduction scales cleanly as O(log P): **1.14 us** (2 ranks) to **7.20 us** across all **96 cores** on 2 nodes.
+- Large 16 MiB reductions drop from **3.30 GB/s** (2 ranks, 1/node) to **0.47 GB/s** (96 flat ranks, 48/node) due to shared HCA and memory-bus contention, motivating hybrid MPI + OpenMP (1-2 ranks per node).
+- End-to-end 2-node `hyperfine` timing (3 runs each) stays tightly reproducible (`< 2%` std dev): **1.99 s** (2 ranks) to **6.25 s** (96 ranks).
+
+Raw data: [results/mpi_allreduce.csv](results/mpi_allreduce.csv) and [results/mpi_allreduce_hyperfine.md](results/mpi_allreduce_hyperfine.md).
+
 ## Build
 
 Requires a C++17 compiler, OpenMP, and CMake 3.16+.
@@ -76,6 +87,7 @@ Run Slurm sweeps:
 sbatch slurm/01_cpu_stream_numa.sl
 sbatch slurm/02_mpi_pingpong_opa.sl
 sbatch slurm/05_cpu_fp64_roofline.sl
+sbatch slurm/06_mpi_allreduce_scale.sl
 ```
 
 Regenerate figures from CSV:
@@ -85,6 +97,7 @@ module load Anaconda3/2024.02-1
 python scripts/plot_cpu_numa.py
 python scripts/plot_mpi_pingpong.py
 python scripts/plot_cpu_roofline.py
+python scripts/plot_mpi_allreduce.py
 ```
 
 ## Target Hardware
