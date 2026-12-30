@@ -5,41 +5,21 @@ import argparse
 import csv
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-from matplotlib import font_manager
 import matplotlib.pyplot as plt
 
+import hrb_style as S
 
-# Approved academic palette (scientific-figure-architect, no default tab10)
-NAVY = "#1b4965"
-TEAL = "#62b6cb"
-CRIMSON = "#d9534f"
-AMBER = "#e09f3e"
-GREEN = "#2b9348"
-SLATE = "#7f8c8d"
+# Semantic color roles (see hrb_style.py: COOL = on-node/memory, WARM = network/compute)
+NAVY = S.OCEAN
+TEAL = S.LAGOON
+CRIMSON = S.CLAY
+AMBER = S.AMBER
+GREEN = S.AMBER
+SLATE = S.GUIDE
 
 
 def setup_style():
-    font_dir = Path.home() / ".local" / "share" / "fonts"
-    for name in ("FiraCode-Regular.ttf", "FiraCode-Medium.ttf", "FiraCode-Bold.ttf"):
-        ttf = font_dir / name
-        if ttf.exists():
-            font_manager.fontManager.addfont(str(ttf))
-    plt.rcParams.update({
-        "font.family": ["Fira Code", "DejaVu Sans Mono", "monospace"],
-        "font.size": 9.2,
-        "axes.labelsize": 9.8,
-        "axes.titlesize": 10.5,
-        "xtick.labelsize": 8.5,
-        "ytick.labelsize": 8.5,
-        "legend.fontsize": 8.3,
-        "figure.dpi": 300,
-        "pdf.fonttype": 42,
-        "ps.fonttype": 42,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-    })
+    S.apply()
 
 
 def load_rows(csv_path: Path):
@@ -93,8 +73,8 @@ def main():
     ax1.axvspan(0, 48, color=TEAL, alpha=0.07, zorder=0)
     ax1.axvspan(48, 100, color=AMBER, alpha=0.07, zorder=0)
     ax1.axvline(x=48, color=SLATE, linestyle=":", linewidth=1.0, alpha=0.8, zorder=1)
-    ax1.text(24, 36.2, "Up to 1 Node (48c)", fontsize=7.8, color=NAVY, ha="center", fontweight="bold")
-    ax1.text(74, 36.2, "2-Node Scale (96c)", fontsize=7.8, color="#9a6700", ha="center", fontweight="bold")
+    ax1.text(24, 36.2, "Up to 1 Node (48c)", fontsize=7.8, color=NAVY, ha="center", fontweight="semibold")
+    ax1.text(74, 36.2, "2-Node Scale (96c)", fontsize=7.8, color=S.AMBER_TEXT, ha="center", fontweight="semibold")
 
     s_intra_8 = filter_series(rows, "intra_node", 8)
     s_inter_8 = filter_series(rows, "inter_node", 8)
@@ -131,7 +111,7 @@ def main():
         ha="center",
         arrowprops={"arrowstyle": "->", "lw": 0.9, "color": CRIMSON},
         fontsize=8.0,
-        fontweight="bold",
+        fontweight="semibold",
         color=CRIMSON,
     )
     ax1.annotate(
@@ -139,10 +119,10 @@ def main():
         xy=(last_4k["ranks"], last_4k["latency_us"]),
         xytext=(66, 31.8),
         ha="center",
-        arrowprops={"arrowstyle": "->", "lw": 0.9, "color": "#9a6700"},
+        arrowprops={"arrowstyle": "->", "lw": 0.9, "color": S.AMBER_TEXT},
         fontsize=8.0,
-        fontweight="bold",
-        color="#9a6700",
+        fontweight="semibold",
+        color=S.AMBER_TEXT,
     )
 
     ax1.set_title("(a) Collective Latency vs. MPI Ranks (Small Payloads)", pad=10)
@@ -152,14 +132,14 @@ def main():
     ax1.set_xlim(0, 100)
     ax1.set_ylim(0, 39.0)
     ax1.grid(axis="y", linestyle="--", linewidth=0.55, alpha=0.4)
-    ax1.legend(loc="upper left", bbox_to_anchor=(0.01, 0.91), frameon=True, facecolor="#ffffff", edgecolor="#dddddd", framealpha=0.92)
+    ax1.legend(loc="upper left", bbox_to_anchor=(0.01, 0.91), frameon=True, facecolor="#ffffff", edgecolor=S.GRID, framealpha=0.92)
 
     # --- Panel (b): Large-Payload Bus Bandwidth & Per-Node Contention ---
     ax2.axvspan(0, 48, color=TEAL, alpha=0.07, zorder=0)
     ax2.axvspan(48, 100, color=AMBER, alpha=0.07, zorder=0)
     ax2.axvline(x=48, color=SLATE, linestyle=":", linewidth=1.0, alpha=0.8, zorder=1)
-    ax2.text(24, 5.65, "Up to 1 Node (48c)", fontsize=7.8, color=NAVY, ha="center", fontweight="bold")
-    ax2.text(74, 5.65, "2-Node Scale (96c)", fontsize=7.8, color="#9a6700", ha="center", fontweight="bold")
+    ax2.text(24, 5.65, "Up to 1 Node (48c)", fontsize=7.8, color=NAVY, ha="center", fontweight="semibold")
+    ax2.text(74, 5.65, "2-Node Scale (96c)", fontsize=7.8, color=S.AMBER_TEXT, ha="center", fontweight="semibold")
 
     b_intra_256k = filter_series(rows, "intra_node", 262144)
     b_inter_256k = filter_series(rows, "inter_node", 262144)
@@ -196,7 +176,7 @@ def main():
         ha="center",
         arrowprops={"arrowstyle": "->", "lw": 0.9, "color": CRIMSON},
         fontsize=8.0,
-        fontweight="bold",
+        fontweight="semibold",
         color=CRIMSON,
     )
     ax2.annotate(
@@ -206,8 +186,8 @@ def main():
         ha="center",
         arrowprops={"arrowstyle": "->", "lw": 0.9, "color": GREEN},
         fontsize=7.9,
-        fontweight="bold",
-        color=GREEN,
+        fontweight="semibold",
+        color=S.AMBER_TEXT,
     )
 
     ax2.set_title("(b) Effective Bus Bandwidth vs. MPI Ranks (Large Payloads)", pad=10)
@@ -217,12 +197,12 @@ def main():
     ax2.set_xlim(0, 100)
     ax2.set_ylim(0, 6.1)
     ax2.grid(axis="y", linestyle="--", linewidth=0.55, alpha=0.4)
-    ax2.legend(loc="upper right", bbox_to_anchor=(0.99, 0.91), frameon=True, facecolor="#ffffff", edgecolor="#dddddd", framealpha=0.92)
+    ax2.legend(loc="upper right", bbox_to_anchor=(0.99, 0.91), frameon=True, facecolor="#ffffff", edgecolor=S.GRID, framealpha=0.92)
 
     fig.suptitle(
         "MPI_Allreduce Scaling Across 96 Physical Cores (1 Node SHM vs. 2 Nodes 100G Omni-Path)",
         fontsize=11.0,
-        fontweight="bold",
+        fontweight="semibold",
         y=0.975,
     )
     fig.text(
@@ -231,7 +211,7 @@ def main():
         f"FP64 MPI_SUM (8 B to 16 MiB)  |  {mpi_stack}  |  {compiler}  |  commit {git_sha}",
         ha="center",
         fontsize=8.3,
-        color="#555555",
+        color=S.INK_SOFT, family=S.MONO,
     )
     fig.tight_layout(rect=[0, 0.04, 1, 0.92])
 
