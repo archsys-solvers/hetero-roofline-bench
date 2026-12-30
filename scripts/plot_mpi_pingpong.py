@@ -5,41 +5,21 @@ import argparse
 import csv
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-from matplotlib import font_manager
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
 
+import hrb_style as S
 
-# Approved academic palette (scientific-figure-architect, no default tab10)
-NAVY = "#1b4965"
-CRIMSON = "#d9534f"
-TEAL = "#62b6cb"
-AMBER = "#e09f3e"
-SLATE = "#7f8c8d"
+# Semantic color roles (see hrb_style.py: COOL = on-node/memory, WARM = network/compute)
+NAVY = S.OCEAN
+CRIMSON = S.CLAY
+TEAL = S.SAGE
+AMBER = S.SAND
+SLATE = S.GUIDE
 
 
 def setup_style():
-    font_dir = Path.home() / ".local" / "share" / "fonts"
-    for name in ("FiraCode-Regular.ttf", "FiraCode-Medium.ttf", "FiraCode-Bold.ttf"):
-        ttf = font_dir / name
-        if ttf.exists():
-            font_manager.fontManager.addfont(str(ttf))
-    plt.rcParams.update({
-        "font.family": ["Fira Code", "DejaVu Sans Mono", "monospace"],
-        "font.size": 9.2,
-        "axes.labelsize": 9.8,
-        "axes.titlesize": 10.5,
-        "xtick.labelsize": 8.5,
-        "ytick.labelsize": 8.5,
-        "legend.fontsize": 8.8,
-        "figure.dpi": 300,
-        "pdf.fonttype": 42,
-        "ps.fonttype": 42,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-    })
+    S.apply()
 
 
 def load_rows(csv_path: Path):
@@ -124,9 +104,9 @@ def main():
         label=f"Inter-node 100G OPA ({inter[0]['rank0_host']} <-> {inter[0]['rank1_host']})",
     )
 
-    ax1.text(140, 6200, "Eager / Latency", fontsize=7.8, color=NAVY, ha="center", fontweight="bold")
-    ax1.text(46000, 6200, "Rendezvous", fontsize=7.8, color="#9a6700", ha="center", fontweight="bold")
-    ax1.text(3500000, 6200, "BW-Bound", fontsize=7.8, color=NAVY, ha="center", fontweight="bold")
+    ax1.text(140, 6200, "Eager / Latency", fontsize=7.8, color=NAVY, ha="center", fontweight="semibold")
+    ax1.text(46000, 6200, "Rendezvous", fontsize=7.8, color=S.AMBER_TEXT, ha="center", fontweight="semibold")
+    ax1.text(3500000, 6200, "BW-Bound", fontsize=7.8, color=NAVY, ha="center", fontweight="semibold")
 
     ax1.annotate(
         f"8B OPA: {inter_lat[0]:.2f} us",
@@ -134,7 +114,7 @@ def main():
         xytext=(48, 8.5),
         arrowprops={"arrowstyle": "->", "lw": 0.9, "color": CRIMSON},
         fontsize=8.2,
-        fontweight="bold",
+        fontweight="semibold",
         color=CRIMSON,
     )
     ax1.annotate(
@@ -143,7 +123,7 @@ def main():
         xytext=(120, 0.10),
         arrowprops={"arrowstyle": "->", "lw": 0.9, "color": NAVY},
         fontsize=8.2,
-        fontweight="bold",
+        fontweight="semibold",
         color=NAVY,
     )
 
@@ -181,9 +161,9 @@ def main():
     peak_inter = max(inter, key=lambda r: r["bandwidth_gbs"])
     opa_eff = (peak_inter["bandwidth_gbs"] / 12.5) * 100.0
 
-    ax2.text(140, 16.6, "Eager", fontsize=7.8, color=NAVY, ha="center", fontweight="bold")
-    ax2.text(46000, 16.6, "Rendezvous", fontsize=7.8, color="#9a6700", ha="center", fontweight="bold")
-    ax2.text(3500000, 16.6, "RDMA Peak", fontsize=7.8, color=NAVY, ha="center", fontweight="bold")
+    ax2.text(140, 16.6, "Eager", fontsize=7.8, color=NAVY, ha="center", fontweight="semibold")
+    ax2.text(46000, 16.6, "Rendezvous", fontsize=7.8, color=S.AMBER_TEXT, ha="center", fontweight="semibold")
+    ax2.text(3500000, 16.6, "RDMA Peak", fontsize=7.8, color=NAVY, ha="center", fontweight="semibold")
 
     ax2.annotate(
         f"SHM Peak: {peak_intra['bandwidth_gbs']:.2f} GB/s (2M)",
@@ -191,7 +171,7 @@ def main():
         xytext=(280000, 15.1),
         arrowprops={"arrowstyle": "->", "lw": 0.9, "color": NAVY},
         fontsize=8.0,
-        fontweight="bold",
+        fontweight="semibold",
         color=NAVY,
     )
     ax2.annotate(
@@ -201,7 +181,7 @@ def main():
         ha="left",
         arrowprops={"arrowstyle": "->", "lw": 0.9, "color": CRIMSON},
         fontsize=8.0,
-        fontweight="bold",
+        fontweight="semibold",
         color=CRIMSON,
     )
     ax2.annotate(
@@ -231,7 +211,7 @@ def main():
     fig.suptitle(
         "MPI Ping-Pong Interconnect Profile: Shared Memory vs. 100G Omni-Path RDMA",
         fontsize=11.3,
-        fontweight="bold",
+        fontweight="semibold",
         y=0.98,
     )
     fig.legend(
@@ -248,7 +228,7 @@ def main():
         f"2 ranks, 8B to 32 MiB  |  {mpi_stack}  |  {compiler}  |  commit {git_sha}",
         ha="center",
         fontsize=8.3,
-        color="#555555",
+        color=S.INK_SOFT, family=S.MONO,
     )
     fig.tight_layout(rect=[0, 0.04, 1, 0.855])
 

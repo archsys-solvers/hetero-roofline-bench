@@ -6,42 +6,22 @@ import csv
 import math
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-from matplotlib import font_manager
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
 
+import hrb_style as S
 
-# Approved academic palette (scientific-figure-architect, no default tab10)
-NAVY = "#1b4965"
-TEAL = "#62b6cb"
-CRIMSON = "#d9534f"
-AMBER = "#e09f3e"
-GREEN = "#2b9348"
-SLATE = "#7f8c8d"
+# Semantic color roles (see hrb_style.py: COOL = on-node/memory, WARM = network/compute)
+NAVY = S.OCEAN
+TEAL = S.SAGE
+CRIMSON = S.CLAY
+AMBER = S.SAND
+GREEN = S.AMBER
+SLATE = S.GUIDE
 
 
 def setup_style():
-    font_dir = Path.home() / ".local" / "share" / "fonts"
-    for name in ("FiraCode-Regular.ttf", "FiraCode-Medium.ttf", "FiraCode-Bold.ttf"):
-        ttf = font_dir / name
-        if ttf.exists():
-            font_manager.fontManager.addfont(str(ttf))
-    plt.rcParams.update({
-        "font.family": ["Fira Code", "DejaVu Sans Mono", "monospace"],
-        "font.size": 9.3,
-        "axes.labelsize": 10.0,
-        "axes.titlesize": 11.0,
-        "xtick.labelsize": 8.8,
-        "ytick.labelsize": 8.8,
-        "legend.fontsize": 8.5,
-        "figure.dpi": 300,
-        "pdf.fonttype": 42,
-        "ps.fonttype": 42,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-    })
+    S.apply()
 
 
 def clean_cpu_name(raw: str) -> str:
@@ -162,7 +142,7 @@ def main():
             marker="D",
             s=58,
             color=AMBER,
-            edgecolor="#222222",
+            edgecolor=S.INK,
             linewidth=0.7,
             zorder=5,
             label=f"STREAM Triad ({stream_peak['gflops']:.1f} GFLOP/s @ 0.083 FLOP/B)",
@@ -200,16 +180,16 @@ def main():
         fontsize=8.6,
         color=NAVY,
         ha="center",
-        fontweight="bold",
+        fontweight="semibold",
     )
     ax.text(
         math.sqrt(ridge_oi * x_max),
         8200,
         "Compute-Bound Regime",
         fontsize=8.6,
-        color="#9a6700",
+        color=S.AMBER_TEXT,
         ha="center",
-        fontweight="bold",
+        fontweight="semibold",
     )
 
     # Key annotations placed strictly in open whitespace
@@ -220,7 +200,7 @@ def main():
         ha="center",
         arrowprops={"arrowstyle": "->", "lw": 0.9, "color": CRIMSON},
         fontsize=8.1,
-        fontweight="bold",
+        fontweight="semibold",
         color=CRIMSON,
     )
     ax.annotate(
@@ -230,8 +210,8 @@ def main():
         ha="center",
         arrowprops={"arrowstyle": "->", "lw": 0.9, "color": SLATE},
         fontsize=8.2,
-        fontweight="bold",
-        color="#444444",
+        fontweight="semibold",
+        color=S.INK_SOFT,
     )
     ax.text(
         0.52,
@@ -240,7 +220,7 @@ def main():
         rotation=33.5,
         fontsize=8.0,
         color=NAVY,
-        fontweight="bold",
+        fontweight="semibold",
         ha="center",
     )
 
@@ -258,7 +238,7 @@ def main():
     ax.set_title(
         f"Empirical FP64 Roofline: {cpu_model} ({threads} Cores)",
         fontsize=11.3,
-        fontweight="bold",
+        fontweight="semibold",
         pad=12,
     )
 
@@ -266,7 +246,7 @@ def main():
         loc="lower right",
         frameon=True,
         facecolor="#ffffff",
-        edgecolor="#dddddd",
+        edgecolor=S.GRID,
         framealpha=0.94,
     )
 
@@ -276,7 +256,7 @@ def main():
         f"AVX-512 FMA (-mprefer-vector-width=512)  |  {compiler}  |  commit {git_sha}",
         ha="center",
         fontsize=8.3,
-        color="#555555",
+        color=S.INK_SOFT, family=S.MONO,
     )
     fig.tight_layout(rect=[0, 0.035, 1, 0.98])
 

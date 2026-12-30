@@ -19,6 +19,12 @@ add_executable(stream_triad src/cpu/stream_triad.cpp)
 target_compile_options(stream_triad PRIVATE -O3 -march=native -Wall -Wextra)
 target_link_libraries(stream_triad PRIVATE OpenMP::OpenMP_CXX)
 
+find_package(Threads REQUIRED)
+
+add_executable(storage_bw src/io/storage_bw.cpp)
+target_compile_options(storage_bw PRIVATE -O2 -Wall -Wextra)
+target_link_libraries(storage_bw PRIVATE Threads::Threads)
+
 add_executable(fp64_roofline src/cpu/fp64_roofline.cpp)
 target_compile_options(fp64_roofline PRIVATE -O3 -march=native -mprefer-vector-width=512 -Wall -Wextra)
 target_link_libraries(fp64_roofline PRIVATE OpenMP::OpenMP_CXX)

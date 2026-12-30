@@ -5,40 +5,20 @@ import argparse
 import csv
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-from matplotlib import font_manager
 import matplotlib.pyplot as plt
 
+import hrb_style as S
 
-# Approved academic palette (scientific-figure-architect, no default tab10)
-NAVY = "#1b4965"
-AMBER = "#e09f3e"
-CRIMSON = "#d9534f"
-TEAL = "#62b6cb"
-SLATE = "#7f8c8d"
+# Semantic color roles (see hrb_style.py: COOL = on-node/memory, WARM = network/compute)
+NAVY = S.OCEAN
+AMBER = S.LAGOON
+CRIMSON = S.CLAY
+TEAL = S.SAGE
+SLATE = S.GUIDE
 
 
 def setup_style():
-    font_dir = Path.home() / ".local" / "share" / "fonts"
-    for name in ("FiraCode-Regular.ttf", "FiraCode-Medium.ttf", "FiraCode-Bold.ttf"):
-        ttf = font_dir / name
-        if ttf.exists():
-            font_manager.fontManager.addfont(str(ttf))
-    plt.rcParams.update({
-        "font.family": ["Fira Code", "DejaVu Sans Mono", "monospace"],
-        "font.size": 9.2,
-        "axes.labelsize": 9.8,
-        "axes.titlesize": 10.5,
-        "xtick.labelsize": 8.5,
-        "ytick.labelsize": 8.5,
-        "legend.fontsize": 8.8,
-        "figure.dpi": 300,
-        "pdf.fonttype": 42,
-        "ps.fonttype": 42,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-    })
+    S.apply()
 
 
 def clean_cpu_name(raw: str) -> str:
@@ -122,8 +102,8 @@ def main():
     ax1.axvline(x=24, color=SLATE, linestyle=":", linewidth=1.0, alpha=0.75, zorder=1)
     ax1.axhline(y=82.0, color=SLATE, linestyle="--", linewidth=0.9, alpha=0.65, zorder=1)
 
-    ax1.text(12, max_bw * 1.18, "1 Socket (24c)", fontsize=7.8, color=NAVY, ha="center", fontweight="bold")
-    ax1.text(37, max_bw * 1.18, "2 Sockets (48c)", fontsize=7.8, color=NAVY, ha="center", fontweight="bold")
+    ax1.text(12, max_bw * 1.18, "1 Socket (24c)", fontsize=7.8, color=NAVY, ha="center", fontweight="semibold")
+    ax1.text(37, max_bw * 1.18, "2 Sockets (48c)", fontsize=7.8, color=NAVY, ha="center", fontweight="semibold")
     ax1.text(1.4, 85.0, "1-socket ceiling (~82 GB/s)", fontsize=7.6, color=SLATE, ha="left")
 
     ax1.plot(
@@ -165,8 +145,8 @@ def main():
         ha="center",
         arrowprops={"arrowstyle": "->", "lw": 0.9, "color": AMBER},
         fontsize=8.2,
-        fontweight="bold",
-        color="#9a6700",
+        fontweight="semibold",
+        color=S.COOL_TEXT,
     )
 
     if spread_ser:
@@ -178,7 +158,7 @@ def main():
             ha="center",
             arrowprops={"arrowstyle": "->", "lw": 0.9, "color": CRIMSON},
             fontsize=8.0,
-            fontweight="bold",
+            fontweight="semibold",
             color=CRIMSON,
         )
 
@@ -224,8 +204,8 @@ def main():
                     ha="center",
                     va="bottom",
                     fontsize=8.3,
-                    fontweight="bold",
-                    color="#222222",
+                    fontweight="semibold",
+                    color=S.INK,
                 )
 
     ax2.axhline(y=82.0, color=SLATE, linestyle="--", linewidth=0.9, alpha=0.65, zorder=1)
@@ -240,7 +220,7 @@ def main():
     fig.suptitle(
         f"NUMA Memory Bandwidth: {cpu_model}",
         fontsize=11.3,
-        fontweight="bold",
+        fontweight="semibold",
         y=0.98,
     )
     fig.legend(
@@ -257,7 +237,7 @@ def main():
         f"STREAM Triad (3 arrays, {gib:.2f} GB)  |  {compiler}  |  commit {git_sha}",
         ha="center",
         fontsize=8.3,
-        color="#555555",
+        color=S.INK_SOFT, family=S.MONO,
     )
     fig.tight_layout(rect=[0, 0.04, 1, 0.855])
 
