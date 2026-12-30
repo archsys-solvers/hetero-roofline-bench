@@ -1,11 +1,20 @@
 cmake_minimum_required(VERSION 3.16)
-project(archsys_bench LANGUAGES CXX)
+project(hetero_roofline_bench VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Export compile_commands.json so clangd (nvim / IDE) resolves all flags & headers
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# Default to Release so benchmarks never run unoptimized by accident
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
 
 find_package(OpenMP REQUIRED)
 
-add_executable(stream_triad src/stream_triad.cpp)
-target_compile_options(stream_triad PRIVATE -O3 -march=native)
+add_executable(stream_triad src/cpu/stream_triad.cpp)
+target_compile_options(stream_triad PRIVATE -O3 -march=native -Wall -Wextra)
 target_link_libraries(stream_triad PRIVATE OpenMP::OpenMP_CXX)
