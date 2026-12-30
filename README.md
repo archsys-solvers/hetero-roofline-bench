@@ -13,9 +13,20 @@ src/
   gpu/      # CUDA FP64 HBM2 bandwidth (ready for P100/V100S)
   io/       # Storage tier O_DIRECT bandwidth & metadata ops/s (/local, /scratch, /data)
 slurm/      # Slurm batch scripts
-scripts/    # Plotting scripts (Matplotlib)
-results/    # Benchmark CSVs and generated figures
+scripts/    # Shared style (hrb_style.py) + Matplotlib plotting scripts
+results/    # Benchmark CSVs and generated figures (PDF, PNG, SVG)
+LICENSE     # MIT License
 ```
+
+## Measured Hardware Ceilings Summary
+
+| Subsystem | Benchmark | Measured Ceiling | Key Takeaway |
+|---|---|---|---|
+| **CPU Memory** | STREAM Triad (3.07 GB) | **159.6 GB/s** (24t `close`) | Interleaved NUMA sockets; serial first-touch drops 48t to **64.7 GB/s** (-58%). |
+| **CPU Compute** | AVX-512 FP64 FMA (48 cores) | **3.64 TFLOP/s** (`3,640 GFLOP/s`) | Ridge point **I* = 27.3 FLOP/B** (22.8 vs. STREAM); requires `-mprefer-vector-width=512`. |
+| **Interconnect** | MPI Ping-Pong (2 nodes) | **11.98 GB/s** / **1.01 us** (8 B) | **95.8%** of 100 Gbps Omni-Path line rate; RDMA overtakes intra-node SHM at 32 MiB. |
+| **Collectives** | `MPI_Allreduce` (96 cores) | **7.20 us** (8 B) / **5.06 GB/s** (2r) | Clean O(log P) small-message latency; 96 flat ranks contend on large 16 MiB sums. |
+| **Storage I/O** | `O_DIRECT` + metadata (3 tiers) | **3.18 GB/s** BeeGFS / **1.30M stat/s** XFS | `/local` wins metadata by 1,050x vs. `/data` NFS; `/scratch` wins large sequential I/O. |
 
 ## Results
 
@@ -102,18 +113,18 @@ sbatch slurm/06_mpi_allreduce_scale.sl
 sbatch slurm/07_io_storage_bw.sl
 ```
 
-Regenerate figures from CSV:
+Regenerate all figures from CSV:
 
 ```bash
 module load Anaconda3/2024.02-1
-python scripts/plot_cpu_numa.py
-python scripts/plot_mpi_pingpong.py
-python scripts/plot_cpu_roofline.py
-python scripts/plot_mpi_allreduce.py
-python scripts/plot_io_storage.py
+python scripts/plot_all.py
 ```
 
 ## Target Hardware
 
 - Dual-socket Intel Xeon compute nodes (48 physical cores, 192 GB RAM, 100G Intel Omni-Path)
 - NVIDIA Tesla V100S (32 GB HBM2) & Tesla P100 (16 GB HBM2)
+
+## License
+
+Released under the [MIT License](LICENSE).
