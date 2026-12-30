@@ -9,7 +9,7 @@ Built to establish clean Roofline baselines before tuning actual solvers, with C
 ```text
 src/
   cpu/      # OpenMP NUMA-aware memory bandwidth (STREAM Triad)
-  mpi/      # Multi-node RDMA latency & collective scaling (WIP)
+  mpi/      # Multi-node RDMA latency & bandwidth (Ping-Pong)
   gpu/      # CUDA FP64 HBM2 bandwidth & peak throughput (WIP)
   io/       # Storage tier throughput (WIP)
 slurm/      # Slurm batch scripts
@@ -19,7 +19,7 @@ results/    # Benchmark CSVs and generated figures
 
 ## Results
 
-### Dual-Socket CPU Memory Bandwidth (STREAM Triad, 3.07 GB)
+### 1. Dual-Socket CPU Memory Bandwidth (STREAM Triad, 3.07 GB)
 
 ![CPU NUMA STREAM Triad Bandwidth](results/figures/cpu_stream_numa.png)
 
@@ -29,6 +29,17 @@ Key observations on 2x Intel Xeon Gold 6240R (48 cores, 2 NUMA sockets with inte
 - Serial initialization (`--serial-init`) traps all pages on Socket 0 and drops 48-thread bandwidth from **154.3 GB/s** down to **64.7 GB/s** (2.4x slower).
 
 Raw data: [results/cpu_stream_numa.csv](results/cpu_stream_numa.csv).
+
+### 2. MPI Ping-Pong Interconnect Profile (Shared Memory vs. 100G Omni-Path)
+
+![MPI Ping-Pong Latency and Bandwidth](results/figures/mpi_pingpong.png)
+
+Key observations across 2 ranks (8 B to 32 MiB, Open MPI 5.0.7):
+- Small-message one-way latency is **0.16 us** intra-node (shared memory) vs. **1.01 us** inter-node over 100 Gbps Intel Omni-Path RDMA.
+- Inter-node RDMA bandwidth reaches **11.98 GB/s** at 32 MiB (**95.8%** of the 12.5 GB/s 100 Gbps line rate).
+- Intra-node shared memory peaks at **13.86 GB/s** at 2 MiB, then drops to **10.70 GB/s** at 32 MiB once the working set spills out of L3 cache, where inter-node RDMA overtakes it.
+
+Raw data: [results/mpi_pingpong.csv](results/mpi_pingpong.csv).
 
 ## Build
 
@@ -48,17 +59,19 @@ Local quick test:
 OMP_NUM_THREADS=4 OMP_PLACES=cores OMP_PROC_BIND=spread ./build/stream_triad
 ```
 
-Full NUMA sweep on Slurm (48-core dual-socket node):
+Run Slurm sweeps:
 
 ```bash
 sbatch slurm/01_cpu_stream_numa.sl
+sbatch slurm/02_mpi_pingpong_opa.sl
 ```
 
-Regenerate figure from CSV:
+Regenerate figures from CSV:
 
 ```bash
 module load Anaconda3/2024.02-1
 python scripts/plot_cpu_numa.py
+python scripts/plot_mpi_pingpong.py
 ```
 
 ## Target Hardware
