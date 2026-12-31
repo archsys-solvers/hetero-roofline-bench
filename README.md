@@ -1,5 +1,7 @@
 # hetero-roofline-bench
 
+[![CI](https://github.com/archsys-solvers/hetero-roofline-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/archsys-solvers/hetero-roofline-bench/actions/workflows/ci.yml)
+
 A small set of C++ benchmarks I use to measure what an HPC cluster can actually do: memory bandwidth, network latency and bandwidth, FP64 compute, and storage speed.
 
 Built to establish clean Roofline baselines before tuning actual solvers, with CSV outputs designed to plug into [cpu-gpu-portability-analyzer](https://github.com/archsys-solvers/cpu-gpu-portability-analyzer).
