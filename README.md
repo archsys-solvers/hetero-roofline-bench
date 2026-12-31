@@ -106,7 +106,7 @@ sbatch slurm/09_stencil3d_mpi_96c.sl    # solver, two nodes
 Redraw all figures from the CSV files:
 
 ```bash
-module load Anaconda3/2024.02-1
+pip install -r requirements.txt   # or: module load Anaconda3/2024.02-1
 python scripts/plot_all.py
 ```
 
