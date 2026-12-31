@@ -106,16 +106,66 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - name: Install matplotlib
-        run: pip install matplotlib
+          cache-dependency-path: requirements.txt
+      - name: Install plotting dependencies
+        run: pip install -r requirements.txt
       - name: Run all plotting scripts
-        run: python scripts/plot_all.py
+        run: |
+          find results/figures -name '*.png' -delete
+          python scripts/plot_all.py
+      - name: Every README figure was regenerated
+        run: |
+          missing=0
+          for f in $(grep -oE 'results/figures/[A-Za-z0-9_]+\.png' README.md | sort -u); do
+            if [ -s "$f" ]; then echo "ok $f"; else echo "missing $f"; missing=1; fi
+          done
+          exit $missing
       - name: Upload figures
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: figures
           path: results/figures/*.png
           retention-days: 7
+
+  # Python scripts: syntax errors, undefined names, unused imports.
+  python-lint:
+    name: python lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: ruff
+        run: |
+          pip install ruff
+          ruff check --select E9,F scripts/
+
+  # The CPU benchmarks must still build and run on a machine without MPI.
+  no-mpi:
+    name: build without MPI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install compiler and CMake only
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DHRB_BUILD_MPI=OFF -DCMAKE_CXX_FLAGS=-Werror
+          cmake --build build -j "$(nproc)"
+      - name: MPI targets are skipped, CPU targets work
+        env:
+          OMP_NUM_THREADS: "2"
+        run: |
+          test ! -e build/mpi_pingpong
+          ./build/stream_triad 1000000 3 | grep -q "Check=3.50"
+          ./build/stencil3d_omp --n 32 --steps 5 --kernel tiled
+          echo "CPU-only build ok"
 
   # Shell and Slurm scripts: syntax check plus shellcheck (errors only).
   shell:
