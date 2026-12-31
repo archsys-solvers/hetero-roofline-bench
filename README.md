@@ -12,6 +12,7 @@ src/
   mpi/      # Multi-node RDMA Ping-Pong & 96-core Allreduce scaling
   gpu/      # CUDA FP64 HBM2 bandwidth (ready for P100/V100S)
   io/       # Storage tier O_DIRECT bandwidth & metadata ops/s (/local, /scratch, /data)
+  solvers/  # 3D 7-pt Heat PDE solver (OpenMP naive/tiled & 96-core Hybrid MPI+OpenMP)
 slurm/      # Slurm batch scripts
 scripts/    # Shared style (hrb_style.py) + Matplotlib plotting scripts
 results/    # Benchmark CSVs and generated figures (PDF, PNG, SVG)
@@ -27,6 +28,7 @@ LICENSE     # MIT License
 | **Interconnect** | MPI Ping-Pong (2 nodes) | **11.98 GB/s** / **1.01 us** (8 B) | **95.8%** of 100 Gbps Omni-Path line rate; RDMA overtakes intra-node SHM at 32 MiB. |
 | **Collectives** | `MPI_Allreduce` (96 cores) | **7.20 us** (8 B) / **5.06 GB/s** (2r) | Clean O(log P) small-message latency; 96 flat ranks contend on large 16 MiB sums. |
 | **Storage I/O** | `O_DIRECT` + metadata (3 tiers) | **3.18 GB/s** BeeGFS / **1.30M stat/s** XFS | `/local` wins metadata by 1,050x vs. `/data` NFS; `/scratch` wins large sequential I/O. |
+| **3D PDE Solver** | 7-pt Heat Stencil (96 cores) | **15.26 GCell/s** / **244.1 GB/s** (`122 GF/s`) | Hybrid NUMA (`4r x 24t`) beats Flat MPI (`96r x 1t`) by **1.52x** with **93.1%** weak-scale eff. |
 
 ## Results
 
@@ -85,6 +87,31 @@ Key observations on a compute node (`O_DIRECT`, median of 3 runs, 2 GiB per test
 
 Raw data: [results/io_storage_bw.csv](results/io_storage_bw.csv).
 
+### 6. 96-Core Hybrid MPI + OpenMP 3D Heat Equation Solver
+
+![Hybrid MPI + OpenMP 3D Stencil Architecture and RDMA Overlap Pipeline](results/figures/arch_hybrid_stencil.png)
+
+![96-Core Hybrid MPI + OpenMP 3D Heat Stencil Solver](results/figures/stencil3d_mpi_96c.png)
+
+Key observations across 1 node (48c) and 2 nodes (96c, 100G Omni-Path, 7-point FP64 stencil with `+8` row padding to remove 4 KiB L1 aliasing):
+- **Hybrid NUMA (`4r x 24t`, 1 rank per socket)** leads at **15.01 GCell/s** (`240.2 GB/s`, `120.1 GFLOP/s`) on `512^3` (2.15 GB): **1.52x faster** than Flat MPI (`96r x 1t`, 35% comm overhead), **1.78x faster** than cross-NUMA `2r x 48t`, and **3.69x faster** than single-node pure OpenMP (`1r x 48t`).
+- **Non-blocking halo overlap (`MPI_Isend`/`MPI_Irecv`)** cuts communication overhead on the `512x512x1024` (4.30 GB) weak-scaling grid from **14.4%** down to **8.7%**, reaching **15.26 GCell/s** (**244.1 GB/s**, **93.1% weak-scaling efficiency** vs. 1 node).
+- **Exact analytical verification:** all 17 runs across 1 to 96 ranks match the exact 3D heat diffusion solution identically (`L2 = 1.674e-09` on `512^3`, `6.447e-10` on `512x512x1024`).
+
+Raw data: [results/stencil3d_omp.csv](results/stencil3d_omp.csv) and [results/stencil3d_mpi_96c.csv](results/stencil3d_mpi_96c.csv).
+
+### 7. Statistical & Multivariate Telemetry Explorer
+
+![Statistical and Multivariate HPC Visualization](results/figures/hpc_statistical_explorer.png)
+
+Complementary views across the collected CSV/JSON datasets (including `hyperfine` hardware PMU counters):
+- **Scatter plot (a):** exposes the inverse trade-off between MPI halo communication overhead and 3D stencil throughput, highlighting the `<12%` comm sweet spot (`4r x 24t`).
+- **Bubble chart (b):** maps four dimensions at once (`Ranks`, `Bandwidth`, `Comm%` bubble area, and `Nodes`), separating efficient hybrid NUMA runs from comm-heavy flat MPI runs.
+- **Boxplot + strip overlay (c):** confirms tight run-to-run stability (`<2%` std dev across `hyperfine` runs) alongside hardware PMU LLC cache-miss rate rising from **29%** (`2r`) to **42%** (`96r`).
+- **Histogram (d):** contrasts the log-latency shift across 112 `MPI_Allreduce` runs (SHM median **12.2 us** vs. 100G Omni-Path median **29.8 us**).
+
+Raw data: [results/stencil3d_mpi_96c.csv](results/stencil3d_mpi_96c.csv), [results/mpi_allreduce_hyperfine.json](results/mpi_allreduce_hyperfine.json), and [results/mpi_allreduce.csv](results/mpi_allreduce.csv).
+
 ## Build
 
 Requires a C++17 compiler, OpenMP, and CMake 3.16+.
@@ -111,6 +138,8 @@ sbatch slurm/02_mpi_pingpong_opa.sl
 sbatch slurm/05_cpu_fp64_roofline.sl
 sbatch slurm/06_mpi_allreduce_scale.sl
 sbatch slurm/07_io_storage_bw.sl
+sbatch slurm/08_stencil3d_omp.sl
+sbatch slurm/09_stencil3d_mpi_96c.sl
 ```
 
 Regenerate all figures from CSV:
