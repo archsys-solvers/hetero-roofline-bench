@@ -1,0 +1,11 @@
+# Editor (clangd) settings. Build flags for C++/MPI files come from compile_commands.json;
+# CUDA files are not built by CMake, so tell clangd where CUDA lives on this cluster.
+If:
+  PathMatch: .*\.cu
+CompileFlags:
+  Add:
+    - -xcuda
+    - --cuda-path=/cm/shared/apps/eb/software/CUDA/11.4.1
+    - --cuda-gpu-arch=sm_70
+    - -std=c++17
+    - -Wno-unknown-cuda-version
