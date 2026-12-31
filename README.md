@@ -89,8 +89,6 @@ Raw data: [results/io_storage_bw.csv](results/io_storage_bw.csv).
 
 ### 6. 96-Core Hybrid MPI + OpenMP 3D Heat Equation Solver
 
-![Hybrid MPI + OpenMP 3D Stencil Architecture and RDMA Overlap Pipeline](results/figures/arch_hybrid_stencil.png)
-
 ![96-Core Hybrid MPI + OpenMP 3D Heat Stencil Solver](results/figures/stencil3d_mpi_96c.png)
 
 Key observations across 1 node (48c) and 2 nodes (96c, 100G Omni-Path, 7-point FP64 stencil with `+8` row padding to remove 4 KiB L1 aliasing):

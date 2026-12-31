@@ -14,7 +14,6 @@ JOBS = [
     ("plot_mpi_allreduce.py", "results/mpi_allreduce.csv"),
     ("plot_io_storage.py",    "results/io_storage_bw.csv"),
     ("plot_stencil3d_96c.py", "results/stencil3d_mpi_96c.csv"),
-    ("plot_arch_diagram.py",  "results/stencil3d_mpi_96c.csv"),
     ("plot_statistical_explorer.py", "results/stencil3d_mpi_96c.csv"),
 ]
 
