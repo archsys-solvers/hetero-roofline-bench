@@ -1,6 +1,12 @@
 # hetero-roofline-bench
 
 [![CI](https://github.com/archsys-solvers/hetero-roofline-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/archsys-solvers/hetero-roofline-bench/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/github/v/tag/archsys-solvers/hetero-roofline-bench?label=version&color=1d4e63)](https://github.com/archsys-solvers/hetero-roofline-bench/tags)
+[![License: MIT](https://img.shields.io/github/license/archsys-solvers/hetero-roofline-bench?color=3a8d8c)](LICENSE)
+![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
+![MPI + OpenMP](https://img.shields.io/badge/parallel-MPI%20%2B%20OpenMP-dd8a3e)
+![Slurm](https://img.shields.io/badge/scheduler-Slurm-b4472f)
+[![Last commit](https://img.shields.io/github/last-commit/archsys-solvers/hetero-roofline-bench?color=8a8f98)](https://github.com/archsys-solvers/hetero-roofline-bench/commits/main)
 
 A small set of C++ benchmarks I use to measure what an HPC cluster can actually do: memory bandwidth, network latency and bandwidth, FP64 compute, and storage speed.
 
