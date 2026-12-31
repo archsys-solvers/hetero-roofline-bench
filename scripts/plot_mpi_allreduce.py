@@ -1,231 +1,219 @@
 #!/usr/bin/env python3
-"""Plot 96-core intra/inter-node MPI_Allreduce collective scaling from CSV."""
+"""MPI_Allreduce scaling: annotated heatmaps (all 112 runs) + hyperfine run-stability boxplot.
+
+  (a) Latency heatmap   : rows = 14 rank configs (1 node SHM + 2 nodes OPA), cols = 8 payloads
+  (b) Bus BW heatmap    : same grid, so every measured point is visible (nothing sliced away)
+  (c) Boxplot + strip   : hyperfine end-to-end wall time (n=3 per config) + PMU LLC miss rate
+"""
 
 import argparse
 import csv
+import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import matplotlib.ticker as ticker
+from matplotlib.colors import LinearSegmentedColormap, LogNorm, to_rgb
 
 import hrb_style as S
 
-# Semantic color roles (see hrb_style.py: COOL = on-node/memory, WARM = network/compute)
-NAVY = S.OCEAN
-TEAL = S.LAGOON
-CRIMSON = S.CLAY
-AMBER = S.AMBER
-GREEN = S.AMBER
-SLATE = S.GUIDE
+SIZES = [8, 64, 512, 4096, 32768, 262144, 2097152, 16777216]
+SIZE_LABELS = ["8 B", "64 B", "512 B", "4 KiB", "32 KiB", "256 KiB", "2 MiB", "16 MiB"]
+
+# Sequential maps built from the shared palette: warm = slow (latency), cool = fast (bandwidth)
+CMAP_LAT = LinearSegmentedColormap.from_list("lat", ["#fbf4e9", S.SAND, S.AMBER, S.CLAY, "#6e2617"])
+CMAP_BW = LinearSegmentedColormap.from_list("bw", ["#f3f8f7", "#d4e9e3", S.SAGE, S.LAGOON, S.OCEAN])
 
 
-def setup_style():
-    S.apply()
-
-
-def load_rows(csv_path: Path):
+def load_allreduce(path: Path):
     rows = []
-    with csv_path.open("r", newline="") as f:
-        for row in csv.DictReader(f):
-            row["ranks"] = int(row["ranks"])
-            row["nodes"] = int(row["nodes"])
-            row["msg_bytes"] = int(row["msg_bytes"])
-            row["latency_us"] = float(row["latency_us"])
-            row["bus_bw_gbs"] = float(row["bus_bw_gbs"])
-            rows.append(row)
+    with path.open("r", newline="") as f:
+        for r in csv.DictReader(f):
+            rows.append({
+                "placement": r["placement"],
+                "ranks": int(r["ranks"]),
+                "msg": int(r["msg_bytes"]),
+                "lat": float(r["latency_us"]),
+                "bw": float(r["bus_bw_gbs"]),
+                "mpi": r["mpi_stack"].replace("mpirun ", "").strip(),
+                "git": r["git_sha"],
+            })
     if not rows:
-        raise SystemExit(f"No data rows found in {csv_path}")
+        raise SystemExit(f"No data rows found in {path}")
     return rows
 
 
-def filter_series(rows, placement: str, msg_bytes: int):
-    pts = [r for r in rows if r["placement"] == placement and r["msg_bytes"] == msg_bytes]
-    return sorted(pts, key=lambda r: r["ranks"])
+def load_hyperfine(path: Path):
+    if not path.exists():
+        return []
+    with path.open("r") as f:
+        data = json.load(f)
+    groups = []
+    for e in data["results"]:
+        times = [m["time_wall_clock"]["value"] for m in e["measurements"]]
+        summ = e["summary"]
+        cm = summ.get("cache_misses", {}).get("mean", 0.0)
+        cr = summ.get("cache_references", {}).get("mean", 0.0)
+        groups.append({
+            "label": e["name"].split(" ")[0] + "r",
+            "times": times,
+            "mean": summ["time_wall_clock"]["mean"],
+            "std": summ["time_wall_clock"]["stddev"],
+            "miss": (cm / cr * 100.0) if cr > 0 else None,
+        })
+    return groups
+
+
+def build_grid(rows, metric):
+    """Return (row_labels, matrix, n_intra). Missing cells stay None (never interpolated)."""
+    keys = []
+    for placement in ("intra_node", "inter_node"):
+        for rk in sorted({r["ranks"] for r in rows if r["placement"] == placement}):
+            keys.append((placement, rk))
+    lookup = {(r["placement"], r["ranks"], r["msg"]): r[metric] for r in rows}
+    matrix = [[lookup.get((p, rk, s)) for s in SIZES] for p, rk in keys]
+    labels = [f"{rk}r" for _p, rk in keys]
+    n_intra = sum(1 for p, _ in keys if p == "intra_node")
+    return labels, matrix, n_intra
+
+
+def text_color(rgba):
+    r, g, b = to_rgb(rgba)
+    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return "white" if lum < 0.55 else S.INK
+
+
+def fmt_lat(us):
+    if us >= 1000:
+        return f"{us / 1000:.1f}ms"
+    if us >= 100:
+        return f"{us:.0f}"
+    if us >= 10:
+        return f"{us:.1f}"
+    return f"{us:.2f}"
+
+
+def fmt_bw(gbs):
+    if gbs >= 0.1:
+        return f"{gbs:.2f}"
+    return f"{gbs * 1000:.0f}M" if gbs >= 0.01 else f"{gbs * 1000:.1f}M"
+
+
+def draw_heatmap(ax, fig, labels, matrix, n_intra, cmap, fmt, cbar_label, title):
+    vals = [v for row in matrix for v in row if v is not None]
+    norm = LogNorm(vmin=min(vals), vmax=max(vals))
+    masked = [[(v if v is not None else float("nan")) for v in row] for row in matrix]
+
+    im = ax.imshow(masked, cmap=cmap, norm=norm, aspect="auto", interpolation="nearest")
+    for i, row in enumerate(matrix):
+        for j, v in enumerate(row):
+            if v is None:
+                ax.text(j, i, "n/a", ha="center", va="center", fontsize=6.8, color=S.GUIDE)
+                continue
+            ax.text(j, i, fmt(v), ha="center", va="center", fontsize=7.0,
+                    fontweight="medium", color=text_color(cmap(norm(v))), family=S.MONO)
+
+    # White cell gutters for a clean tiled look
+    ax.set_xticks([x - 0.5 for x in range(1, len(SIZES))], minor=True)
+    ax.set_yticks([y - 0.5 for y in range(1, len(labels))], minor=True)
+    ax.grid(which="minor", color="white", linewidth=1.4)
+    ax.tick_params(which="minor", length=0)
+    for side in ("top", "right", "left", "bottom"):
+        ax.spines[side].set_visible(False)
+
+    # Separator between 1-node and 2-node groups
+    ax.axhline(n_intra - 0.5, color=S.INK, linewidth=1.6)
+
+    ax.set_xticks(range(len(SIZES)))
+    ax.set_xticklabels(SIZE_LABELS, rotation=40, ha="right", fontsize=8.0)
+    ax.set_yticks(range(len(labels)))
+    ax.set_yticklabels(labels, fontsize=8.0)
+    ax.tick_params(axis="both", length=0)
+    ax.set_xlabel("Message Size (FP64 MPI_SUM)")
+    ax.set_title(title, pad=10)
+
+    # Group labels in the left margin (axes-fraction x, data y) so they never touch tick labels
+    n_total = len(labels)
+    trans = ax.get_yaxis_transform()
+    ax.text(-0.115, (n_intra - 1) / 2, "1 node (SHM)", transform=trans, ha="center", va="center",
+            rotation=90, fontsize=8.2, fontweight="semibold", color=S.COOL_TEXT)
+    ax.text(-0.115, n_intra + (n_total - n_intra - 1) / 2, "2 nodes (100G OPA)", transform=trans,
+            ha="center", va="center", rotation=90, fontsize=8.2, fontweight="semibold", color=S.WARM_TEXT)
+
+    cb = fig.colorbar(im, ax=ax, fraction=0.05, pad=0.02)
+    cb.set_label(cbar_label, fontsize=8.4)
+    cb.ax.tick_params(labelsize=7.6)
+    cb.ax.yaxis.set_major_formatter(ticker.FuncFormatter(
+        lambda v, _: f"{v / 1000:g}k" if v >= 1000 else f"{v:g}"))
+    cb.ax.yaxis.set_minor_formatter(ticker.NullFormatter())
+    cb.outline.set_visible(False)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Generate MPI_Allreduce scaling figures from CSV.")
-    parser.add_argument(
-        "--input",
-        type=Path,
-        default=Path("results/mpi_allreduce.csv"),
-        help="Input CSV file (default: results/mpi_allreduce.csv)",
-    )
-    parser.add_argument(
-        "--outdir",
-        type=Path,
-        default=Path("results/figures"),
-        help="Output directory for PDF/PNG/SVG figures (default: results/figures)",
-    )
+    parser = argparse.ArgumentParser(description="Generate MPI_Allreduce heatmap + stability figure.")
+    parser.add_argument("--input", type=Path, default=Path("results/mpi_allreduce.csv"))
+    parser.add_argument("--hyperfine", type=Path, default=Path("results/mpi_allreduce_hyperfine.json"))
+    parser.add_argument("--outdir", type=Path, default=Path("results/figures"))
     args = parser.parse_args()
 
-    rows = load_rows(args.input)
-    args.outdir.mkdir(parents=True, exist_ok=True)
-    setup_style()
+    rows = load_allreduce(args.input)
+    hf = load_hyperfine(args.hyperfine)
+    S.apply()
 
-    mpi_stack = rows[0]["mpi_stack"].replace("mpirun ", "").strip()
-    compiler = rows[0]["compiler"]
-    git_sha = rows[0]["git_sha"]
-
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.4, 5.0))
-    rank_ticks = [2, 8, 16, 24, 32, 48, 64, 96]
-
-    # --- Panel (a): Small-Message Collective Latency (8 B & 4 KiB) ---
-    ax1.axvspan(0, 48, color=TEAL, alpha=0.07, zorder=0)
-    ax1.axvspan(48, 100, color=AMBER, alpha=0.07, zorder=0)
-    ax1.axvline(x=48, color=SLATE, linestyle=":", linewidth=1.0, alpha=0.8, zorder=1)
-    ax1.text(24, 36.2, "Up to 1 Node (48c)", fontsize=7.8, color=NAVY, ha="center", fontweight="semibold")
-    ax1.text(74, 36.2, "2-Node Scale (96c)", fontsize=7.8, color=S.AMBER_TEXT, ha="center", fontweight="semibold")
-
-    s_intra_8 = filter_series(rows, "intra_node", 8)
-    s_inter_8 = filter_series(rows, "inter_node", 8)
-    s_intra_4k = filter_series(rows, "intra_node", 4096)
-    s_inter_4k = filter_series(rows, "inter_node", 4096)
-
-    ax1.plot(
-        [r["ranks"] for r in s_intra_8], [r["latency_us"] for r in s_intra_8],
-        marker="o", markersize=4.8, linewidth=1.8, linestyle="--", color=NAVY,
-        label="8 B (1 node SHM)",
-    )
-    ax1.plot(
-        [r["ranks"] for r in s_inter_8], [r["latency_us"] for r in s_inter_8],
-        marker="s", markersize=4.8, linewidth=2.0, color=CRIMSON,
-        label="8 B (2 nodes 100G OPA)",
-    )
-    ax1.plot(
-        [r["ranks"] for r in s_intra_4k], [r["latency_us"] for r in s_intra_4k],
-        marker="^", markersize=4.8, linewidth=1.8, linestyle="--", color=TEAL,
-        label="4 KiB (1 node SHM)",
-    )
-    ax1.plot(
-        [r["ranks"] for r in s_inter_4k], [r["latency_us"] for r in s_inter_4k],
-        marker="D", markersize=4.5, linewidth=2.0, color=AMBER,
-        label="4 KiB (2 nodes 100G OPA)",
+    fig, (ax1, ax2, ax3) = plt.subplots(
+        1, 3, figsize=(16.2, 6.4), gridspec_kw={"width_ratios": [1.12, 1.12, 0.82]}
     )
 
-    last_8 = s_inter_8[-1]
-    last_4k = s_inter_4k[-1]
-    ax1.annotate(
-        f"96 ranks (8B): {last_8['latency_us']:.2f} us",
-        xy=(last_8["ranks"], last_8["latency_us"]),
-        xytext=(68, 13.5),
-        ha="center",
-        arrowprops={"arrowstyle": "->", "lw": 0.9, "color": CRIMSON},
-        fontsize=8.0,
-        fontweight="semibold",
-        color=CRIMSON,
-    )
-    ax1.annotate(
-        f"96 ranks (4K): {last_4k['latency_us']:.1f} us",
-        xy=(last_4k["ranks"], last_4k["latency_us"]),
-        xytext=(66, 31.8),
-        ha="center",
-        arrowprops={"arrowstyle": "->", "lw": 0.9, "color": S.AMBER_TEXT},
-        fontsize=8.0,
-        fontweight="semibold",
-        color=S.AMBER_TEXT,
-    )
+    labels, lat, n_intra = build_grid(rows, "lat")
+    _l, bw, _n = build_grid(rows, "bw")
 
-    ax1.set_title("(a) Collective Latency vs. MPI Ranks (Small Payloads)", pad=10)
-    ax1.set_xlabel("MPI Ranks (1 Rank / Physical Core)")
-    ax1.set_ylabel("Allreduce Latency (us)")
-    ax1.set_xticks(rank_ticks)
-    ax1.set_xlim(0, 100)
-    ax1.set_ylim(0, 39.0)
-    ax1.grid(axis="y", linestyle="--", linewidth=0.55, alpha=0.4)
-    ax1.legend(loc="upper left", bbox_to_anchor=(0.01, 0.91), frameon=True, facecolor="#ffffff", edgecolor=S.GRID, framealpha=0.92)
+    draw_heatmap(ax1, fig, labels, lat, n_intra, CMAP_LAT, fmt_lat,
+                 "Latency (us, log scale)", "(a) Allreduce Latency (all 112 runs)")
+    draw_heatmap(ax2, fig, labels, bw, n_intra, CMAP_BW, fmt_bw,
+                 "Bus Bandwidth (GB/s, log; M = MB/s)", "(b) Effective Bus Bandwidth")
 
-    # --- Panel (b): Large-Payload Bus Bandwidth & Per-Node Contention ---
-    ax2.axvspan(0, 48, color=TEAL, alpha=0.07, zorder=0)
-    ax2.axvspan(48, 100, color=AMBER, alpha=0.07, zorder=0)
-    ax2.axvline(x=48, color=SLATE, linestyle=":", linewidth=1.0, alpha=0.8, zorder=1)
-    ax2.text(24, 5.65, "Up to 1 Node (48c)", fontsize=7.8, color=NAVY, ha="center", fontweight="semibold")
-    ax2.text(74, 5.65, "2-Node Scale (96c)", fontsize=7.8, color=S.AMBER_TEXT, ha="center", fontweight="semibold")
+    # --- (c) hyperfine boxplot + raw strip + PMU LLC miss rate ---
+    if hf:
+        pos = list(range(1, len(hf) + 1))
+        colors = [S.OCEAN, S.LAGOON, S.SAGE, S.AMBER, S.CLAY][: len(hf)]
+        bp = ax3.boxplot([g["times"] for g in hf], positions=pos, widths=0.5, patch_artist=True,
+                         showfliers=False,
+                         medianprops={"color": S.INK, "linewidth": 1.8},
+                         whiskerprops={"color": S.INK_SOFT, "linewidth": 1.0},
+                         capprops={"color": S.INK_SOFT, "linewidth": 1.0})
+        for patch, c in zip(bp["boxes"], colors):
+            patch.set_facecolor(c)
+            patch.set_alpha(0.30)
+            patch.set_edgecolor(c)
+            patch.set_linewidth(1.3)
+        for p, g, c in zip(pos, hf, colors):
+            jit = [-0.09, 0.0, 0.09, -0.045, 0.045][: len(g["times"])]
+            ax3.scatter([p + d for d in jit], g["times"], s=30, color=c,
+                        edgecolor="white", linewidth=0.7, zorder=5)
+            cv = g["std"] / g["mean"] * 100.0
+            note = f"{g['mean']:.2f}s\n+/-{cv:.1f}%"
+            if g["miss"] is not None:
+                note += f"\nLLC {g['miss']:.0f}%"
+            ax3.text(p, max(g["times"]) + 0.22, note, ha="center", va="bottom",
+                     fontsize=7.3, color=S.INK_SOFT, family=S.MONO)
+        ax3.set_xticks(pos)
+        ax3.set_xticklabels([g["label"] for g in hf])
+        top = max(max(g["times"]) for g in hf)
+        ax3.set_ylim(0, top * 1.32)
+        ax3.set_xlabel("Ranks on 2 nodes (hyperfine, 3 runs each)")
+        ax3.set_ylabel("End-to-End Wall Time (s)")
+        ax3.set_title("(c) Run Stability & LLC Miss Rate", pad=10)
+        ax3.grid(axis="y")
+        ax3.set_axisbelow(True)
+    else:
+        ax3.axis("off")
+        ax3.text(0.5, 0.5, "hyperfine JSON not found", ha="center", va="center", color=S.GUIDE)
 
-    b_intra_256k = filter_series(rows, "intra_node", 262144)
-    b_inter_256k = filter_series(rows, "inter_node", 262144)
-    b_intra_16m = filter_series(rows, "intra_node", 16777216)
-    b_inter_16m = filter_series(rows, "inter_node", 16777216)
+    S.suptitle(fig, "MPI_Allreduce Scaling: 1 Node Shared Memory vs. 2 Nodes 100G Omni-Path (up to 96 Cores)")
+    S.footer(fig, f"FP64 MPI_SUM, 8 B to 16 MiB, worst-rank latency  |  {rows[0]['mpi']}  |  commit {rows[0]['git']}")
+    fig.tight_layout(rect=[0, 0.035, 1, 0.94])
 
-    ax2.plot(
-        [r["ranks"] for r in b_intra_256k], [r["bus_bw_gbs"] for r in b_intra_256k],
-        marker="o", markersize=4.8, linewidth=1.8, linestyle="--", color=NAVY,
-        label="256 KiB (1 node SHM)",
-    )
-    ax2.plot(
-        [r["ranks"] for r in b_inter_256k], [r["bus_bw_gbs"] for r in b_inter_256k],
-        marker="s", markersize=4.8, linewidth=2.0, color=CRIMSON,
-        label="256 KiB (2 nodes 100G OPA)",
-    )
-    ax2.plot(
-        [r["ranks"] for r in b_intra_16m], [r["bus_bw_gbs"] for r in b_intra_16m],
-        marker="^", markersize=4.8, linewidth=1.8, linestyle="--", color=TEAL,
-        label="16 MiB (1 node SHM)",
-    )
-    ax2.plot(
-        [r["ranks"] for r in b_inter_16m], [r["bus_bw_gbs"] for r in b_inter_16m],
-        marker="D", markersize=4.5, linewidth=2.0, color=GREEN,
-        label="16 MiB (2 nodes 100G OPA)",
-    )
-
-    p2_256k = b_inter_256k[0]
-    p96_16m = b_inter_16m[-1]
-    ax2.annotate(
-        f"Peak: {p2_256k['bus_bw_gbs']:.2f} GB/s (2r)",
-        xy=(p2_256k["ranks"], p2_256k["bus_bw_gbs"]),
-        xytext=(24, 5.10),
-        ha="center",
-        arrowprops={"arrowstyle": "->", "lw": 0.9, "color": CRIMSON},
-        fontsize=8.0,
-        fontweight="semibold",
-        color=CRIMSON,
-    )
-    ax2.annotate(
-        f"HCA/MEM contention:\n{p96_16m['bus_bw_gbs']:.2f} GB/s @ 96r",
-        xy=(p96_16m["ranks"], p96_16m["bus_bw_gbs"]),
-        xytext=(74, 2.05),
-        ha="center",
-        arrowprops={"arrowstyle": "->", "lw": 0.9, "color": GREEN},
-        fontsize=7.9,
-        fontweight="semibold",
-        color=S.AMBER_TEXT,
-    )
-
-    ax2.set_title("(b) Effective Bus Bandwidth vs. MPI Ranks (Large Payloads)", pad=10)
-    ax2.set_xlabel("MPI Ranks (1 Rank / Physical Core)")
-    ax2.set_ylabel("Allreduce Bus Bandwidth (GB/s)")
-    ax2.set_xticks(rank_ticks)
-    ax2.set_xlim(0, 100)
-    ax2.set_ylim(0, 6.1)
-    ax2.grid(axis="y", linestyle="--", linewidth=0.55, alpha=0.4)
-    ax2.legend(loc="upper right", bbox_to_anchor=(0.99, 0.91), frameon=True, facecolor="#ffffff", edgecolor=S.GRID, framealpha=0.92)
-
-    fig.suptitle(
-        "MPI_Allreduce Scaling Across 96 Physical Cores (1 Node SHM vs. 2 Nodes 100G Omni-Path)",
-        fontsize=11.0,
-        fontweight="semibold",
-        y=0.975,
-    )
-    fig.text(
-        0.5,
-        0.012,
-        f"FP64 MPI_SUM (8 B to 16 MiB)  |  {mpi_stack}  |  {compiler}  |  commit {git_sha}",
-        ha="center",
-        fontsize=8.3,
-        color=S.INK_SOFT, family=S.MONO,
-    )
-    fig.tight_layout(rect=[0, 0.04, 1, 0.92])
-
-    pdf_path = args.outdir / "mpi_allreduce.pdf"
-    png_path = args.outdir / "mpi_allreduce.png"
-    svg_path = args.outdir / "mpi_allreduce.svg"
-    fig.savefig(pdf_path)
-    fig.savefig(png_path, dpi=300)
-    fig.savefig(svg_path)
-    plt.close(fig)
-
-    print(f"Saved {pdf_path}")
-    print(f"Saved {png_path}")
-    print(f"Saved {svg_path}")
+    S.save(fig, args.outdir, "mpi_allreduce")
 
 
 if __name__ == "__main__":

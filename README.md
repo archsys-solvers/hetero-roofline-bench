@@ -69,7 +69,7 @@ Raw data: [results/cpu_fp64_roofline.csv](results/cpu_fp64_roofline.csv).
 
 ![MPI Allreduce Scaling Across 96 Cores](results/figures/mpi_allreduce.png)
 
-Key observations across 2 to 96 physical cores (FP64 `MPI_SUM`, Open MPI 5.0.7):
+Key observations across 2 to 96 physical cores (FP64 `MPI_SUM`, Open MPI 5.0.7). The heatmaps show every one of the 112 measured runs (14 rank configs x 8 payload sizes), so no data point is hidden:
 - Small-message 8 B scalar reduction scales cleanly as O(log P): **1.14 us** (2 ranks) to **7.20 us** across all **96 cores** on 2 nodes.
 - Large 16 MiB reductions drop from **3.30 GB/s** (2 ranks, 1/node) to **0.47 GB/s** (96 flat ranks, 48/node) due to shared HCA and memory-bus contention, motivating hybrid MPI + OpenMP (1-2 ranks per node).
 - End-to-end 2-node `hyperfine` timing (3 runs each) stays tightly reproducible (`< 2%` std dev): **1.99 s** (2 ranks) to **6.25 s** (96 ranks).
