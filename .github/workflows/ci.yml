@@ -6,26 +6,125 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # Build every target and run the smoke tests with two compilers.
+  # GCC treats warnings as errors; Clang is a second opinion on portability.
   build-and-test:
+    name: build + smoke (${{ matrix.compiler }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: gcc
+            cxx: g++
+            extra_flags: -Werror
+            extra_pkgs: ""
+          - compiler: clang
+            cxx: clang++
+            extra_flags: ""
+            extra_pkgs: clang libomp-dev
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install compilers, CMake and Open MPI
+      - name: Install toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake libopenmpi-dev openmpi-bin
+          sudo apt-get install -y --no-install-recommends build-essential cmake libopenmpi-dev openmpi-bin ${{ matrix.extra_pkgs }}
 
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          -DCMAKE_CXX_FLAGS="${{ matrix.extra_flags }}"
 
       - name: Build
         run: cmake --build build -j "$(nproc)"
 
       - name: Smoke tests
+        run: ./scripts/ci_smoke.sh build
+
+  # Same smoke tests with AddressSanitizer + UndefinedBehaviorSanitizer:
+  # catches out-of-bounds halo indexing, use-after-free and integer overflow.
+  sanitizers:
+    name: build + smoke (ASan + UBSan)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+      # Open MPI's memory "patcher" rewrites mprotect() inside ASan's interceptor and crashes
+      # MPI_Init with SIGILL. Use the ob1 transport and skip the patcher under sanitizers.
+      OMPI_MCA_pml: ob1
+      OMPI_MCA_memory: ^patcher
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
         run: |
-          chmod +x scripts/ci_smoke.sh
-          ./scripts/ci_smoke.sh build
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake libopenmpi-dev openmpi-bin
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+
+      - name: Build
+        run: cmake --build build -j "$(nproc)"
+
+      - name: Smoke tests
+        run: ./scripts/ci_smoke.sh build
+
+  # Data files, README links, figure coverage and typography.
+  repo-checks:
+    name: repository checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check data, links and style
+        run: python scripts/check_repo.py
+
+  # Every figure must still regenerate from the committed CSV files.
+  figures:
+    name: regenerate figures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install matplotlib
+        run: pip install matplotlib
+      - name: Run all plotting scripts
+        run: python scripts/plot_all.py
+      - name: Upload figures
+        uses: actions/upload-artifact@v4
+        with:
+          name: figures
+          path: results/figures/*.png
+          retention-days: 7
+
+  # Shell and Slurm scripts: syntax check plus shellcheck (errors only).
+  shell:
+    name: shell scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax check
+        run: for f in scripts/*.sh slurm/*.sl; do bash -n "$f" && echo "ok $f"; done
+      - name: shellcheck
+        run: shellcheck --severity=error --shell=bash scripts/*.sh slurm/*.sl
